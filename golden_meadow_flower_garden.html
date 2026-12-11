@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Golden Meadow — Interactive Yellow Flowers &amp; Roses</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* Base typography & sunlit meadow canvas styling */
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f6f3e4;
+      user-select: none;
+    }
+
+    /* Warm sunlit cream & soft sage meadow atmosphere */
+    .meadow-stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      cursor: crosshair;
+      background:
+        radial-gradient(circle at 78% 16%, rgba(255, 244, 184, 0.78) 0%, rgba(255, 244, 184, 0) 44%),
+        radial-gradient(circle at 18% 85%, rgba(187, 209, 178, 0.55) 0%, rgba(187, 209, 178, 0) 50%),
+        linear-gradient(160deg, #faf7ea 0%, #f1efe0 48%, #e4ebd9 100%);
+    }
+
+    /* Subtle ambient light rays & soft meadow bokeh */
+    .meadow-stage::before {
+      content: "";
+      position: absolute;
+      inset: -15%;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 24% 26%, rgba(255, 224, 102, 0.16) 0%, transparent 26%),
+        radial-gradient(circle at 68% 72%, rgba(149, 182, 143, 0.16) 0%, transparent 32%),
+        radial-gradient(circle at 86% 36%, rgba(255, 206, 69, 0.14) 0%, transparent 22%);
+      animation: ambientDrift 18s ease-in-out infinite alternate;
+    }
+
+    @keyframes ambientDrift {
+      0% {
+        transform: translate3d(0, 0, 0) scale(1);
+      }
+      100% {
+        transform: translate3d(-1.5%, 1.8%, 0) scale(1.03);
+      }
+    }
+
+    /* Individual flower wrapper anchored at exact click coordinates */
+    .flower-item {
+      position: absolute;
+      left: 0;
+      top: 0;
+      pointer-events: none;
+      transform-origin: center center;
+      will-change: transform, opacity;
+    }
+
+    /* Smooth bloom entrance */
+    .flower-bloom {
+      display: block;
+      transform-origin: center center;
+      animation: bloomIn var(--bloom-duration, 620ms) cubic-bezier(0.22, 1.28, 0.36, 1) forwards;
+    }
+
+    @keyframes bloomIn {
+      0% {
+        opacity: 0;
+        transform: scale(0.12) rotate(var(--start-rot, -18deg));
+        filter: blur(2px);
+      }
+      65% {
+        opacity: 1;
+        filter: blur(0px);
+      }
+      100% {
+        opacity: var(--target-opacity, 1);
+        transform: scale(1) rotate(var(--rest-rot, 0deg));
+        filter: blur(0px);
+      }
+    }
+
+    /* Gentle swaying / floating motion after blooming */
+    .flower-sway {
+      display: block;
+      transform-origin: center bottom;
+      animation: gentleSway var(--sway-duration, 5.2s) ease-in-out var(--sway-delay, 0s) infinite alternate;
+    }
+
+    @keyframes gentleSway {
+      0% {
+        transform: translate3d(calc(var(--drift-x, 4px) * -0.5), calc(var(--drift-y, 4px) * -0.4), 0) rotate(calc(var(--sway-angle, 3.5deg) * -1));
+      }
+      50% {
+        transform: translate3d(0px, calc(var(--drift-y, 4px) * 0.55), 0) rotate(0deg);
+      }
+      100% {
+        transform: translate3d(calc(var(--drift-x, 4px) * 0.65), calc(var(--drift-y, 4px) * -0.5), 0) rotate(var(--sway-angle, 3.5deg));
+      }
+    }
+
+    /* Tiny golden pollen & petal sparkle particles */
+    .sparkle-particle {
+      position: absolute;
+      pointer-events: none;
+      border-radius: 9999px;
+      will-change: transform, opacity;
+      animation: sparkleFloat var(--sparkle-dur, 1100ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes sparkleFloat {
+      0% {
+        opacity: 0;
+        transform: translate(-50%, -50%) scale(0.25) rotate(0deg);
+      }
+      22% {
+        opacity: var(--sparkle-alpha, 0.95);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(calc(-50% + var(--dx, 24px)), calc(-50% + var(--dy, -32px))) scale(var(--sparkle-end-scale, 1.05)) rotate(var(--spin, 90deg));
+      }
+    }
+
+    /* Subtle hint pill fade out */
+    .hint-pill {
+      transition: opacity 420ms ease, transform 420ms ease, visibility 420ms ease;
+    }
+
+    .hint-pill.is-hidden {
+      opacity: 0;
+      transform: translate(-50%, -8px);
+      visibility: hidden;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <main id="meadow" class="meadow-stage" aria-label="Interactive yellow flower garden">
+    <!-- Subtle first-visit prompt centered softly near top -->
+    <div
+      id="hint-pill"
+      class="hint-pill fixed top-5 left-1/2 -translate-x-1/2 z-20 pointer-events-none px-4 py-2 rounded-full bg-white/75 backdrop-blur-md border border-amber-900/10 shadow-sm text-xs sm:text-sm font-medium text-stone-700 flex items-center gap-2 whitespace-nowrap"
+    >
+      <span class="inline-block w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)]"></span>
+      <span>Click or tap anywhere to bloom yellow flowers</span>
+    </div>
+
+    <!-- Clean unobtrusive floating control bar -->
+    <header
+      id="control-bar"
+      class="fixed bottom-4 left-1/2 -translate-x-1/2 sm:bottom-auto sm:top-5 sm:left-auto sm:right-5 sm:translate-x-0 z-30 w-[calc(100%-2rem)] max-w-md sm:w-auto rounded-2xl bg-white/80 backdrop-blur-md border border-stone-900/10 shadow-[0_10px_30px_-10px_rgba(62,74,52,0.22)] p-2 sm:p-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-start gap-2"
+    >
+      <!-- Counter badge -->
+      <div
+        class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50/90 border border-amber-300/50 text-stone-800 shrink-0"
+        title="Total flowers currently in your meadow"
+      >
+        <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-400/25 text-amber-700 text-xs font-bold">
+          ✿
+        </span>
+        <span class="text-xs font-medium text-stone-500">Blooms</span>
+        <span id="flower-count" class="text-sm font-bold tabular-nums text-amber-900">0</span>
+      </div>
+
+      <!-- Style toggle group -->
+      <div
+        role="group"
+        aria-label="Flower style selector"
+        class="flex items-center p-0.5 rounded-xl bg-stone-200/65 border border-stone-900/5 overflow-x-auto max-w-full"
+      >
+        <button
+          type="button"
+          data-style="rose"
+          class="style-btn px-2.5 py-1.5 rounded-[10px] text-xs font-semibold transition-all duration-150 whitespace-nowrap cursor-pointer text-stone-600 hover:text-stone-900"
+        >
+          Yellow Rose
+        </button>
+        <button
+          type="button"
+          data-style="sunburst"
+          class="style-btn px-2.5 py-1.5 rounded-[10px] text-xs font-semibold transition-all duration-150 whitespace-nowrap cursor-pointer text-stone-600 hover:text-stone-900"
+        >
+          Sunburst
+        </button>
+        <button
+          type="button"
+          data-style="lily"
+          class="style-btn px-2.5 py-1.5 rounded-[10px] text-xs font-semibold transition-all duration-150 whitespace-nowrap cursor-pointer text-stone-600 hover:text-stone-900"
+        >
+          Yellow Lily
+        </button>
+        <button
+          type="button"
+          data-style="mixed"
+          class="style-btn active px-2.5 py-1.5 rounded-[10px] text-xs font-semibold transition-all duration-150 whitespace-nowrap cursor-pointer bg-amber-400 text-stone-950 shadow-xs"
+        >
+          All Blooms
+        </button>
+      </div>
+
+      <!-- Clear garden action -->
+      <button
+        id="clear-btn"
+        type="button"
+        class="px-3 py-1.5 rounded-xl text-xs font-semibold text-stone-700 bg-stone-100/90 hover:bg-rose-50 hover:text-rose-700 border border-stone-900/10 hover:border-rose-200 active:scale-[0.98] transition-all duration-150 cursor-pointer shrink-0"
+      >
+        Clear Garden
+      </button>
+    </header>
+  </main>
+
+  <script>
+    /**
+     * Golden Meadow Interactive Flower Garden
+     * - Creates detailed layered SVG Yellow Roses and Sunburst Flowers at click/tap coordinates.
+     * - Applies staggered blooming, gentle swaying/floating motion, depth scaling, and golden sparkles.
+     * - Keeps UI responsive, accessible, and safe with error boundaries and DOM cap protection.
+     */
+    (function () {
+      'use strict';
+
+      const meadowEl = document.getElementById('meadow');
+      const hintEl = document.getElementById('hint-pill');
+      const countEl = document.getElementById('flower-count');
+      const clearBtn = document.getElementById('clear-btn');
+      const controlBar = document.getElementById('control-bar');
+      const styleButtons = Array.from(document.querySelectorAll('.style-btn'));
+
+      // Application state
+      let selectedStyle = 'mixed'; // 'rose' | 'sunburst' | 'lily' | 'mixed'
+      let flowerCount = 0;
+      let hasClickedOnce = false;
+      let idCounter = 0;
+
+      // Soft performance guard so extreme rapid clicking stays silky smooth
+      const MAX_FLOWERS = 180;
+
+      // Curated golden-yellow, butter, honey, and warm amber palettes
+      const PALETTES = [
+        {
+          light: '#FFF3A1',
+          mid: '#FFD43B',
+          deep: '#F59F00',
+          shadow: '#D97706',
+          stroke: '#B45309',
+          centerOuter: '#92400E',
+          centerInner: '#451A03'
+        },
+        {
+          light: '#FFF7B2',
+          mid: '#FCC419',
+          deep: '#F08C00',
+          shadow: '#C26D00',
+          stroke: '#9A5200',
+          centerOuter: '#78350F',
+          centerInner: '#3B1805'
+        },
+        {
+          light: '#FEF08A',
+          mid: '#FACC15',
+          deep: '#EAB308',
+          shadow: '#CA8A04',
+          stroke: '#A16207',
+          centerOuter: '#854D0E',
+          centerInner: '#422006'
+        }
+      ];
+
+      // Leaf greens tailored to harmonize with the warm cream & sage background
+      const LEAF_PALETTES = [
+        { main: '#7A9E6B', dark: '#557849', highlight: '#A2C492' },
+        { main: '#6B9062', dark: '#486A41', highlight: '#93B889' },
+        { main: '#86A66D', dark: '#5F7F48', highlight: '#ACC994' }
+      ];
+
+      /**
+       * Returns a random float between min and max.
+       */
+      function randRange(min, max) {
+        return min + Math.random() * (max - min);
+      }
+
+      /**
+       * Returns a random item from a non-empty array.
+       */
+      function pickRandom(arr) {
+        return arr[Math.floor(Math.random() * arr.length)];
+      }
+
+      /**
+       * Updates the active button styling for the style toggle.
+       */
+      function updateStyleButtons() {
+        styleButtons.forEach((btn) => {
+          const isActive = btn.dataset.style === selectedStyle;
+          btn.classList.toggle('active', isActive);
+          if (isActive) {
+            btn.className =
+              'style-btn active px-2.5 py-1.5 rounded-[10px] text-xs font-semibold transition-all duration-150 whitespace-nowrap cursor-pointer bg-amber-400 text-stone-950 shadow-xs';
+          } else {
+            btn.className =
+              'style-btn px-2.5 py-1.5 rounded-[10px] text-xs font-semibold transition-all duration-150 whitespace-nowrap cursor-pointer text-stone-600 hover:text-stone-900';
+          }
+        });
+      }
+
+      /**
+       * Updates the displayed flower counter.
+       */
+      function updateCounter() {
+        if (countEl) {
+          countEl.textContent = String(flowerCount);
+        }
+      }
+
+      /**
+       * Fades out the initial click hint after the user's first interaction.
+       */
+      function dismissHint() {
+        if (!hasClickedOnce) {
+          hasClickedOnce = true;
+          if (hintEl) {
+            hintEl.classList.add('is-hidden');
+          }
+        }
+      }
+
+      /**
+       * Generates a detailed multi-layered Yellow Rose SVG string.
+       */
+      function createYellowRoseSVG(uid, palette, leafPalette) {
+        const gradOuterId = `rose-outer-${uid}`;
+        const gradMidId = `rose-mid-${uid}`;
+        const gradInnerId = `rose-inner-${uid}`;
+        const gradLeafId = `rose-leaf-${uid}`;
+
+        // Outer guard petals + middle cup petals + tight inner spiral
+        const outerAngles = [0, 72, 144, 216, 288];
+        const midAngles = [36, 108, 180, 252, 324];
+
+        const outerPetalsMarkup = outerAngles
+          .map((angle) => {
+            return `
+              <g transform="translate(100, 100) rotate(${angle})">
+                <path
+                  d="M 0 -14 C 28 -26, 56 -56, 46 -82 C 37 -104, 12 -96, 0 -76 C -12 -96, -37 -104, -46 -82 C -56 -56, -28 -26, 0 -14 Z"
+                  fill="url(#${gradOuterId})"
+                  stroke="${palette.stroke}"
+                  stroke-width="1.2"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M 0 -22 C 14 -38, 24 -58, 18 -78"
+                  fill="none"
+                  stroke="${palette.light}"
+                  stroke-width="1.3"
+                  stroke-linecap="round"
+                  opacity="0.65"
+                />
+              </g>
+            `;
+          })
+          .join('');
+
+        const midPetalsMarkup = midAngles
+          .map((angle) => {
+            return `
+              <g transform="translate(100, 100) rotate(${angle})">
+                <path
+                  d="M 0 -8 C 22 -18, 40 -40, 32 -62 C 25 -78, 8 -70, 0 -54 C -8 -70, -25 -78, -32 -62 C -40 -40, -22 -18, 0 -8 Z"
+                  fill="url(#${gradMidId})"
+                  stroke="${palette.stroke}"
+                  stroke-width="1.15"
+                  stroke-linejoin="round"
+                />
+              </g>
+            `;
+          })
+          .join('');
+
+        return `
+          <svg
+            viewBox="0 0 200 200"
+            width="136"
+            height="136"
+            class="overflow-visible drop-shadow-[0_10px_14px_rgba(120,82,12,0.18)]"
+            aria-hidden="true"
+          >
+            <defs>
+              <radialGradient id="${gradOuterId}" cx="45%" cy="30%" r="70%">
+                <stop offset="0%" stop-color="${palette.light}" />
+                <stop offset="52%" stop-color="${palette.mid}" />
+                <stop offset="100%" stop-color="${palette.deep}" />
+              </radialGradient>
+              <radialGradient id="${gradMidId}" cx="50%" cy="25%" r="75%">
+                <stop offset="0%" stop-color="${palette.light}" />
+                <stop offset="60%" stop-color="${palette.mid}" />
+                <stop offset="100%" stop-color="${palette.shadow}" />
+              </radialGradient>
+              <radialGradient id="${gradInnerId}" cx="45%" cy="35%" r="70%">
+                <stop offset="0%" stop-color="${palette.mid}" />
+                <stop offset="68%" stop-color="${palette.deep}" />
+                <stop offset="100%" stop-color="${palette.shadow}" />
+              </radialGradient>
+              <linearGradient id="${gradLeafId}" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="${leafPalette.highlight}" />
+                <stop offset="55%" stop-color="${leafPalette.main}" />
+                <stop offset="100%" stop-color="${leafPalette.dark}" />
+              </linearGradient>
+            </defs>
+
+            <!-- Subtle peeking rose leaves -->
+            <g transform="translate(100, 100)">
+              <path
+                d="M -22 36 C -48 42, -68 62, -56 78 C -42 84, -22 66, -14 44 Z"
+                fill="url(#${gradLeafId})"
+                stroke="${leafPalette.dark}"
+                stroke-width="1.2"
+              />
+              <path
+                d="M 24 34 C 50 40, 70 60, 58 76 C 44 82, 24 64, 16 42 Z"
+                fill="url(#${gradLeafId})"
+                stroke="${leafPalette.dark}"
+                stroke-width="1.2"
+              />
+            </g>
+
+            <!-- Outer petals -->
+            ${outerPetalsMarkup}
+
+            <!-- Middle petals -->
+            ${midPetalsMarkup}
+
+            <!-- Inner cupped swirl -->
+            <g transform="translate(100, 100)">
+              <circle cx="0" cy="0" r="24" fill="url(#${gradInnerId})" stroke="${palette.stroke}" stroke-width="1.2" />
+              <path
+                d="M -14 -4 C -14 -17, 12 -19, 14 -3 C 16 11, -6 17, -11 5 C -14 -3, 2 -11, 7 -3 C 10 3, 1 8, -3 3"
+                fill="none"
+                stroke="${palette.stroke}"
+                stroke-width="1.8"
+                stroke-linecap="round"
+              />
+              <path
+                d="M -11 -5 C -10 -14, 9 -15, 11 -3"
+                fill="none"
+                stroke="${palette.light}"
+                stroke-width="1.2"
+                stroke-linecap="round"
+                opacity="0.8"
+              />
+            </g>
+          </svg>
+        `;
+      }
+
+      /**
+       * Generates a detailed layered Sunburst Yellow Flower SVG string.
+       */
+      function createSunburstFlowerSVG(uid, palette, leafPalette) {
+        const gradRayBackId = `sun-back-${uid}`;
+        const gradRayFrontId = `sun-front-${uid}`;
+        const gradDiscId = `sun-disc-${uid}`;
+        const gradLeafId = `sun-leaf-${uid}`;
+
+        const backCount = 12;
+        const frontCount = 12;
+
+        const backPetals = Array.from({ length: backCount }, (_, i) => {
+          const angle = i * (360 / backCount);
+          return `
+            <g transform="translate(100, 100) rotate(${angle})">
+              <path
+                d="M 0 -22 C 13 -42, 16 -74, 0 -92 C -16 -74, -13 -42, 0 -22 Z"
+                fill="url(#${gradRayBackId})"
+                stroke="${palette.stroke}"
+                stroke-width="1"
+                stroke-linejoin="round"
+              />
+            </g>
+          `;
+        }).join('');
+
+        const frontPetals = Array.from({ length: frontCount }, (_, i) => {
+          const angle = i * (360 / frontCount) + 15;
+          return `
+            <g transform="translate(100, 100) rotate(${angle})">
+              <path
+                d="M 0 -20 C 11 -38, 12 -64, 0 -80 C -12 -64, -11 -38, 0 -20 Z"
+                fill="url(#${gradRayFrontId})"
+                stroke="${palette.stroke}"
+                stroke-width="1"
+                stroke-linejoin="round"
+              />
+              <line
+                x1="0"
+                y1="-25"
+                x2="0"
+                y2="-68"
+                stroke="${palette.light}"
+                stroke-width="1"
+                stroke-linecap="round"
+                opacity="0.6"
+              />
+            </g>
+          `;
+        }).join('');
+
+        // Seed dots inside the golden-brown center disc
+        const seedDots = Array.from({ length: 18 }, (_, i) => {
+          const ring = i < 6 ? 7 : i < 14 ? 13 : 18;
+          const angle = (i * 57) % 360;
+          const rad = (angle * Math.PI) / 180;
+          const cx = (Math.cos(rad) * ring).toFixed(1);
+          const cy = (Math.sin(rad) * ring).toFixed(1);
+          return `<circle cx="${cx}" cy="${cy}" r="1.45" fill="#FDE047" opacity="0.82" />`;
+        }).join('');
+
+        return `
+          <svg
+            viewBox="0 0 200 200"
+            width="138"
+            height="138"
+            class="overflow-visible drop-shadow-[0_10px_14px_rgba(120,82,12,0.16)]"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="${gradRayBackId}" x1="0%" y1="100%" x2="0%" y2="0%">
+                <stop offset="0%" stop-color="${palette.deep}" />
+                <stop offset="55%" stop-color="${palette.mid}" />
+                <stop offset="100%" stop-color="${palette.light}" />
+              </linearGradient>
+              <linearGradient id="${gradRayFrontId}" x1="0%" y1="100%" x2="0%" y2="0%">
+                <stop offset="0%" stop-color="${palette.mid}" />
+                <stop offset="65%" stop-color="${palette.light}" />
+                <stop offset="100%" stop-color="#FFFBEB" />
+              </linearGradient>
+              <radialGradient id="${gradDiscId}" cx="40%" cy="35%" r="65%">
+                <stop offset="0%" stop-color="${palette.centerOuter}" />
+                <stop offset="75%" stop-color="${palette.centerInner}" />
+                <stop offset="100%" stop-color="#271003" />
+              </radialGradient>
+              <linearGradient id="${gradLeafId}" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="${leafPalette.highlight}" />
+                <stop offset="100%" stop-color="${leafPalette.dark}" />
+              </linearGradient>
+            </defs>
+
+            <!-- Subtle leaf accents behind petals -->
+            <g transform="translate(100, 100)">
+              <ellipse
+                cx="-48"
+                cy="48"
+                rx="18"
+                ry="8"
+                transform="rotate(-38 -48 48)"
+                fill="url(#${gradLeafId})"
+                stroke="${leafPalette.dark}"
+                stroke-width="1.1"
+              />
+              <ellipse
+                cx="48"
+                cy="48"
+                rx="18"
+                ry="8"
+                transform="rotate(38 48 48)"
+                fill="url(#${gradLeafId})"
+                stroke="${leafPalette.dark}"
+                stroke-width="1.1"
+              />
+            </g>
+
+            <!-- Back & front radiant petals -->
+            ${backPetals}
+            ${frontPetals}
+
+            <!-- Center seed disc -->
+            <g transform="translate(100, 100)">
+              <circle
+                cx="0"
+                cy="0"
+                r="23"
+                fill="url(#${gradDiscId})"
+                stroke="${palette.stroke}"
+                stroke-width="1.6"
+              />
+              ${seedDots}
+            </g>
+          </svg>
+        `;
+      }
+
+      /**
+       * Generates a detailed golden Asiatic/trumpet Yellow Lily SVG string
+       * with six recurved petals, delicate throat markings, central stamens, and slender leaves.
+       */
+      function createYellowLilySVG(uid, palette, leafPalette) {
+        const gradOuterPetalId = `lily-outer-${uid}`;
+        const gradInnerPetalId = `lily-inner-${uid}`;
+        const gradThroatId = `lily-throat-${uid}`;
+        const gradLeafId = `lily-leaf-${uid}`;
+
+        // Three outer tepals/petals and three inner tepals/petals offset by 60 degrees
+        const outerAngles = [0, 120, 240];
+        const innerAngles = [60, 180, 300];
+
+        const outerPetalsMarkup = outerAngles
+          .map((angle) => {
+            return `
+              <g transform="translate(100, 100) rotate(${angle})">
+                <path
+                  d="M 0 -10 C 18 -24, 30 -58, 13 -88 C 6 -98, 2 -96, 0 -84 C -2 -96, -6 -98, -13 -88 C -30 -58, -18 -24, 0 -10 Z"
+                  fill="url(#${gradOuterPetalId})"
+                  stroke="${palette.stroke}"
+                  stroke-width="1.15"
+                  stroke-linejoin="round"
+                />
+                <!-- Subtle central petal midrib -->
+                <path
+                  d="M 0 -14 C 0 -38, 0 -64, 0 -84"
+                  fill="none"
+                  stroke="${palette.light}"
+                  stroke-width="1.2"
+                  stroke-linecap="round"
+                  opacity="0.72"
+                />
+                <!-- Delicate golden-amber throat freckles & blush -->
+                <ellipse cx="0" cy="-24" rx="11" ry="13" fill="url(#${gradThroatId})" opacity="0.72" />
+                <circle cx="-4.5" cy="-23" r="1.25" fill="#7C2D12" opacity="0.75" />
+                <circle cx="4.8" cy="-24" r="1.2" fill="#7C2D12" opacity="0.72" />
+                <circle cx="0" cy="-29" r="1.35" fill="#7C2D12" opacity="0.78" />
+                <circle cx="-3" cy="-34" r="1.05" fill="#7C2D12" opacity="0.65" />
+                <circle cx="3.4" cy="-33" r="1.05" fill="#7C2D12" opacity="0.65" />
+              </g>
+            `;
+          })
+          .join('');
+
+        const innerPetalsMarkup = innerAngles
+          .map((angle) => {
+            return `
+              <g transform="translate(100, 100) rotate(${angle})">
+                <path
+                  d="M 0 -9 C 16 -22, 26 -52, 11 -78 C 5 -87, 2 -85, 0 -75 C -2 -85, -5 -87, -11 -78 C -26 -52, -16 -22, 0 -9 Z"
+                  fill="url(#${gradInnerPetalId})"
+                  stroke="${palette.stroke}"
+                  stroke-width="1.1"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M 0 -13 C 0 -34, 0 -56, 0 -75"
+                  fill="none"
+                  stroke="#FFFBEB"
+                  stroke-width="1.15"
+                  stroke-linecap="round"
+                  opacity="0.75"
+                />
+                <circle cx="-3.5" cy="-20" r="1.1" fill="#7C2D12" opacity="0.68" />
+                <circle cx="3.8" cy="-21" r="1.1" fill="#7C2D12" opacity="0.68" />
+                <circle cx="0" cy="-26" r="1.2" fill="#7C2D12" opacity="0.72" />
+              </g>
+            `;
+          })
+          .join('');
+
+        // Six radiating stamens tipped with warm rust-amber anthers
+        const stamenAngles = [25, 85, 145, 205, 265, 325];
+        const stamensMarkup = stamenAngles
+          .map((angle, idx) => {
+            const length = idx % 2 === 0 ? 34 : 30;
+            return `
+              <g transform="translate(100, 100) rotate(${angle})">
+                <path
+                  d="M 0 0 Q 3 ${-length * 0.5} 0 ${-length}"
+                  fill="none"
+                  stroke="#FEF08A"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                />
+                <ellipse
+                  cx="0"
+                  cy="${-length - 2}"
+                  rx="3.2"
+                  ry="5.2"
+                  fill="#9A3412"
+                  stroke="#7C2D12"
+                  stroke-width="0.9"
+                />
+                <circle cx="0" cy="${-length - 2.5}" r="1.2" fill="#FDBA74" opacity="0.75" />
+              </g>
+            `;
+          })
+          .join('');
+
+        return `
+          <svg
+            viewBox="0 0 200 200"
+            width="140"
+            height="140"
+            class="overflow-visible drop-shadow-[0_10px_14px_rgba(120,82,12,0.17)]"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="${gradOuterPetalId}" x1="0%" y1="100%" x2="0%" y2="0%">
+                <stop offset="0%" stop-color="${palette.deep}" />
+                <stop offset="48%" stop-color="${palette.mid}" />
+                <stop offset="100%" stop-color="${palette.light}" />
+              </linearGradient>
+              <linearGradient id="${gradInnerPetalId}" x1="0%" y1="100%" x2="0%" y2="0%">
+                <stop offset="0%" stop-color="${palette.mid}" />
+                <stop offset="55%" stop-color="${palette.light}" />
+                <stop offset="100%" stop-color="#FFFDF2" />
+              </linearGradient>
+              <radialGradient id="${gradThroatId}" cx="50%" cy="65%" r="55%">
+                <stop offset="0%" stop-color="${palette.shadow}" />
+                <stop offset="100%" stop-color="rgba(255, 212, 59, 0)" />
+              </radialGradient>
+              <linearGradient id="${gradLeafId}" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="${leafPalette.highlight}" />
+                <stop offset="55%" stop-color="${leafPalette.main}" />
+                <stop offset="100%" stop-color="${leafPalette.dark}" />
+              </linearGradient>
+            </defs>
+
+            <!-- Slender lance-shaped lily leaves -->
+            <g transform="translate(100, 100)">
+              <path
+                d="M -14 26 C -38 34, -68 54, -76 74 C -54 74, -26 56, -10 34 Z"
+                fill="url(#${gradLeafId})"
+                stroke="${leafPalette.dark}"
+                stroke-width="1.15"
+                stroke-linejoin="round"
+              />
+              <path
+                d="M 14 26 C 38 34, 68 54, 76 74 C 54 74, 26 56, 10 34 Z"
+                fill="url(#${gradLeafId})"
+                stroke="${leafPalette.dark}"
+                stroke-width="1.15"
+                stroke-linejoin="round"
+              />
+            </g>
+
+            <!-- Outer & inner six-petal lily structure -->
+            ${outerPetalsMarkup}
+            ${innerPetalsMarkup}
+
+            <!-- Central stigma & stamens -->
+            <g transform="translate(100, 100)">
+              ${stamensMarkup}
+              <line
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="-18"
+                stroke="#BEF264"
+                stroke-width="2.2"
+                stroke-linecap="round"
+              />
+              <circle
+                cx="0"
+                cy="-19"
+                r="3.4"
+                fill="#84CC16"
+                stroke="#4D7C0F"
+                stroke-width="1"
+              />
+            </g>
+          </svg>
+        `;
+      }
+
+      /**
+       * Spawns occasional tiny golden pollen or petal sparkles around the bloomed flower.
+       */
+      function spawnSparkles(x, y, palette, depthScale) {
+        const sparkleCount = Math.floor(randRange(4, 8));
+
+        for (let i = 0; i < sparkleCount; i++) {
+          const spark = document.createElement('span');
+          spark.className = 'sparkle-particle';
+
+          const isPetalFlake = Math.random() < 0.35;
+          const size = isPetalFlake ? randRange(5, 8.5) : randRange(3, 6);
+          const angle = randRange(0, Math.PI * 2);
+          const distance = randRange(24, 66) * Math.max(0.75, depthScale);
+          const dx = (Math.cos(angle) * distance).toFixed(1) + 'px';
+          const dy = (Math.sin(angle) * distance - randRange(10, 26)).toFixed(1) + 'px';
+          const dur = Math.floor(randRange(850, 1450)) + 'ms';
+          const delay = Math.floor(randRange(40, 240)) + 'ms';
+          const spin = Math.floor(randRange(-140, 140)) + 'deg';
+
+          spark.style.left = `${x}px`;
+          spark.style.top = `${y}px`;
+          spark.style.width = `${size}px`;
+          spark.style.height = isPetalFlake ? `${(size * 0.72).toFixed(1)}px` : `${size}px`;
+          spark.style.background = isPetalFlake
+            ? `linear-gradient(135deg, ${palette.light}, ${palette.mid})`
+            : `radial-gradient(circle, #FFFDF0 15%, ${palette.mid} 75%, ${palette.deep} 100%)`;
+          spark.style.boxShadow = `0 0 ${Math.round(size * 1.6)}px rgba(250, 204, 21, 0.75)`;
+          spark.style.borderRadius = isPetalFlake ? '75% 25% 75% 25%' : '9999px';
+          spark.style.setProperty('--dx', dx);
+          spark.style.setProperty('--dy', dy);
+          spark.style.setProperty('--sparkle-dur', dur);
+          spark.style.setProperty('--spin', spin);
+          spark.style.setProperty('--sparkle-alpha', randRange(0.75, 1).toFixed(2));
+          spark.style.setProperty('--sparkle-end-scale', randRange(0.75, 1.25).toFixed(2));
+          spark.style.animationDelay = delay;
+
+          meadowEl.appendChild(spark);
+
+          spark.addEventListener(
+            'animationend',
+            () => {
+              spark.remove();
+            },
+            { once: true }
+          );
+        }
+      }
+
+      /**
+       * Creates a flower at exact (x, y) screen coordinates with depth, bloom, and sway motion.
+       */
+      function createFlowerAt(x, y) {
+        try {
+          if (!meadowEl) return;
+
+          // Enforce gentle cap by removing oldest flower when full
+          while (meadowEl.querySelectorAll('.flower-item').length >= MAX_FLOWERS) {
+            const oldest = meadowEl.querySelector('.flower-item');
+            if (oldest) {
+              oldest.remove();
+              flowerCount = Math.max(0, flowerCount - 1);
+            } else {
+              break;
+            }
+          }
+          // Determine whether this flower is a rose, sunburst flower, or lily
+          let type = 'rose';
+          if (selectedStyle === 'rose' || selectedStyle === 'sunburst' || selectedStyle === 'lily') {
+            type = selectedStyle;
+          } else {
+            const roll = Math.random();
+            if (roll < 0.34) {
+              type = 'rose';
+            } else if (roll < 0.67) {
+              type = 'sunburst';
+            } else {
+              type = 'lily';
+            }
+          }
+
+          // Generate unique SVG gradient IDs and pick harmonious golden & leaf palettes
+          idCounter += 1;
+          const uid = idCounter;
+          const palette = pickRandom(PALETTES);
+          const leafPalette = pickRandom(LEAF_PALETTES);
+
+          // Soft depth & size variation (farther/smaller vs closer/larger)
+          const depth = randRange(0.68, 1.18);
+          const zIndex = Math.round(5 + depth * 12);
+          const targetOpacity = Math.min(1, 0.84 + (depth - 0.68) * 0.32).toFixed(2);
+          const restRot = randRange(-16, 16).toFixed(1) + 'deg';
+          const startRot = randRange(-42, 42).toFixed(1) + 'deg';
+          const bloomDuration = Math.floor(randRange(540, 760)) + 'ms';
+
+          // Gentle swaying & floating parameters
+          const swayDuration = randRange(4.4, 7.2).toFixed(2) + 's';
+          const swayDelay = randRange(-3.5, 0).toFixed(2) + 's';
+          const swayAngle = randRange(2.2, 5.2).toFixed(1) + 'deg';
+          const driftX = randRange(3, 8).toFixed(1) + 'px';
+          const driftY = randRange(2.5, 6.5).toFixed(1) + 'px';
+
+          const wrapper = document.createElement('div');
+          wrapper.className = 'flower-item';
+          wrapper.style.left = `${x}px`;
+          wrapper.style.top = `${y}px`;
+          wrapper.style.zIndex = String(zIndex);
+          wrapper.style.transform = `translate(-50%, -50%) scale(${depth.toFixed(3)})`;
+
+          const bloomLayer = document.createElement('span');
+          bloomLayer.className = 'flower-bloom';
+          bloomLayer.style.setProperty('--bloom-duration', bloomDuration);
+          bloomLayer.style.setProperty('--start-rot', startRot);
+          bloomLayer.style.setProperty('--rest-rot', restRot);
+          bloomLayer.style.setProperty('--target-opacity', targetOpacity);
+
+          const swayLayer = document.createElement('span');
+          swayLayer.className = 'flower-sway';
+          swayLayer.style.setProperty('--sway-duration', swayDuration);
+          swayLayer.style.setProperty('--sway-delay', swayDelay);
+          swayLayer.style.setProperty('--sway-angle', swayAngle);
+          swayLayer.style.setProperty('--drift-x', driftX);
+          swayLayer.style.setProperty('--drift-y', driftY);
+
+          swayLayer.innerHTML =
+            type === 'rose'
+              ? createYellowRoseSVG(uid, palette, leafPalette)
+              : type === 'lily'
+                ? createYellowLilySVG(uid, palette, leafPalette)
+                : createSunburstFlowerSVG(uid, palette, leafPalette);
+
+          bloomLayer.appendChild(swayLayer);
+          wrapper.appendChild(bloomLayer);
+          meadowEl.appendChild(wrapper);
+
+          flowerCount += 1;
+          updateCounter();
+
+          // Occasional sparkles on ~72% of clicks for natural delicacy
+          if (Math.random() < 0.72) {
+            spawnSparkles(x, y, palette, depth);
+          }
+        } catch (err) {
+          console.error('Error creating flower:', err);
+        }
+      }
+
+      /**
+       * Clears all flowers and sparkles from the garden and resets counter.
+       */
+      function clearGarden() {
+        try {
+          const items = meadowEl.querySelectorAll('.flower-item, .sparkle-particle');
+          items.forEach((node) => node.remove());
+          flowerCount = 0;
+          updateCounter();
+        } catch (err) {
+          console.error('Error clearing garden:', err);
+        }
+      }
+
+      // Pointer click/tap handler on the meadow stage
+      meadowEl.addEventListener('pointerdown', (event) => {
+        // Ignore clicks originating inside the floating control bar
+        if (controlBar && controlBar.contains(event.target)) {
+          return;
+        }
+        // Only primary button or touch/pen input
+        if (event.pointerType === 'mouse' && event.button !== 0) {
+          return;
+        }
+        createFlowerAt(event.clientX, event.clientY);
+      });
+
+      // Style selector buttons
+      styleButtons.forEach((btn) => {
+        btn.addEventListener('click', (event) => {
+          event.stopPropagation();
+          const nextStyle = btn.dataset.style;
+          if (nextStyle && ['rose', 'sunburst', 'lily', 'mixed'].includes(nextStyle)) {
+            selectedStyle = nextStyle;
+            updateStyleButtons();
+          }
+        });
+      });
+
+      // Clear garden button
+      if (clearBtn) {
+        clearBtn.addEventListener('click', (event) => {
+          event.stopPropagation();
+          clearGarden();
+        });
+      }
+
+      // Initialize UI state
+      updateStyleButtons();
+      updateCounter();
+    })();
+  </script>
+</body>
+</html>
